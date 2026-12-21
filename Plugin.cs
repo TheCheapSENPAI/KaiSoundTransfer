@@ -122,12 +122,20 @@ namespace KaiSoundTransfer
                                                !m.ContainsGenericParameters && m.GetParameters().Length > 0 &&
                                                m.GetParameters()[0].ParameterType == typeof(string) &&
                                                m.GetParameters().Skip(1).All(p => p.IsOptional));
+            // KeyValuePair exposes properties. Resolve them once per catalog
+            // instead of probing for missing fields for every item template.
+            PropertyInfo? keyProperty = null;
+            PropertyInfo? valueProperty = null;
             foreach (object pair in db)
             {
-                object? t = Read(pair, "Value");
+                valueProperty ??= pair.GetType().GetProperty("Value")
+                    ?? throw new MissingMemberException(pair.GetType().FullName, "Value");
+                object? t = valueProperty.GetValue(pair);
                 if (t == null || !weapon.IsInstanceOfType(t))
                     continue;
-                string id = Read(pair, "Key")!.ToString();
+                keyProperty ??= pair.GetType().GetProperty("Key")
+                    ?? throw new MissingMemberException(pair.GetType().FullName, "Key");
+                string id = keyProperty.GetValue(pair)!.ToString();
                 var key = Read(t, "Prefab");
                 if (key == null || string.IsNullOrEmpty(Read(key, "path") as string))
                     continue;
@@ -256,6 +264,7 @@ namespace KaiSoundTransfer
                     Flush();
                     Metrics.Summary();
                     Metrics.Enabled = diag.Value;
+                    Logger.LogInfo("[KST] Diagnostics=" + Metrics.Enabled);
                     report = Time.unscaledTime + 15;
                 }
                 if (Metrics.Enabled && Time.unscaledTime >= report)
